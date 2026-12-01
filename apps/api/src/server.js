@@ -1,0 +1,13 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import pg from 'pg';
+dotenv.config();
+const app=express(); app.use(cors()); app.use(express.json({limit:'100kb'}));
+const pool=process.env.DATABASE_URL?new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes('render.com')?{rejectUnauthorized:false}:undefined}):null;
+app.get('/health',async(_req,res)=>{let database='not_configured';if(pool){try{await pool.query('SELECT 1');database='connected'}catch{database='unavailable'}}res.json({ok:true,service:'WiFiPass Kenya API',database});});
+app.get('/api/v1/status',(_req,res)=>res.json({stage:'development',payments:'not_connected',router_authentication:'not_connected',live_hotspots:0}));
+app.get('/api/v1/hotspots',async(_req,res)=>{if(!pool)return res.json({hotspots:[],message:'No verified live hotspots are configured yet.'});try{const {rows}=await pool.query("SELECT id,name,area,latitude,longitude,status FROM hotspots WHERE status='active' ORDER BY name");res.json({hotspots:rows})}catch{res.status(503).json({error:'Hotspot directory temporarily unavailable'})}});
+app.get('/api/v1/plans',async(_req,res)=>{if(!pool)return res.json({plans:[],message:'Plans will appear after commercial configuration.'});try{const {rows}=await pool.query('SELECT id,name,amount_kes,duration_seconds FROM plans WHERE enabled=true ORDER BY amount_kes');res.json({plans:rows})}catch{res.status(503).json({error:'Plans temporarily unavailable'})}});
+app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:'Internal server error'})});
+const port=Number(process.env.PORT||3000);app.listen(port,'0.0.0.0',()=>console.log('WiFiPass API listening on '+port));
